@@ -1,0 +1,198 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>آزمایش مترجم آفلاین</title>
+  <style>
+    body {
+      font-family: Tahoma, Arial, sans-serif;
+      background: #f3f5f8;
+      color: #202938;
+      margin: 0;
+      padding: 18px;
+    }
+    main {
+      max-width: 650px;
+      margin: 20px auto;
+      background: white;
+      padding: 20px;
+      border-radius: 14px;
+      box-shadow: 0 3px 15px #0001;
+    }
+    h2 { text-align: center; }
+    label { display: block; margin: 14px 0 7px; }
+    select, textarea, button {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid #ccd3dd;
+      margin-bottom: 10px;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    button {
+      border: 0;
+      background: #1769aa;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; }
+    #status {
+      background: #edf4fa;
+      padding: 12px;
+      border-radius: 8px;
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+    #output {
+      min-height: 100px;
+      background: #f8fafc;
+      border: 1px solid #ccd3dd;
+      padding: 12px;
+      border-radius: 8px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    small { color: #596579; line-height: 1.8; }
+  </style>
+</head>
+<body>
+<main>
+  <h2>مترجم آزمایشی چهارزبانه</h2>
+  <p>آزمایش موتور ترجمه M2M100 روی گوشی</p>
+
+  <div id="status">برای شروع، ابتدا مدل را بارگذاری کنید.</div>
+
+  <button id="loadBtn">۱. بارگذاری موتور ترجمه</button>
+
+  <label for="sourceLang">زبان مبدأ</label>
+  <select id="sourceLang">
+    <option value="fa">فارسی</option>
+    <option value="en">English</option>
+    <option value="ar">العربية</option>
+    <option value="de">Deutsch</option>
+  </select>
+
+  <label for="targetLang">زبان مقصد</label>
+  <select id="targetLang">
+    <option value="en">English</option>
+    <option value="fa">فارسی</option>
+    <option value="ar">العربية</option>
+    <option value="de">Deutsch</option>
+  </select>
+
+  <label for="inputText">متن ورودی</label>
+  <textarea id="inputText" placeholder="متن موردنظر برای ترجمه را وارد کنید..."></textarea>
+
+  <button id="translateBtn" disabled>۲. ترجمه متن</button>
+
+  <label>متن ترجمه‌شده</label>
+  <div id="output"></div>
+
+  <p><small>
+    در بارگذاری نخست، فایل‌های مدل از اینترنت دریافت می‌شوند.
+    پس از بارگذاری، مرورگر امکان ذخیره فایل‌های مدل در حافظه نهان را دارد.
+  </small></p>
+</main>
+
+<script type="module">
+import { pipeline, env } from
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+
+const MODEL = 'huggingworld/m2m100_418M';
+
+env.useBrowserCache = true;
+env.useWasmCache = true;
+
+let translator = null;
+
+const statusBox = document.getElementById('status');
+const loadBtn = document.getElementById('loadBtn');
+const translateBtn = document.getElementById('translateBtn');
+const inputText = document.getElementById('inputText');
+const output = document.getElementById('output');
+
+loadBtn.addEventListener('click', async () => {
+  if (translator) return;
+
+  loadBtn.disabled = true;
+  statusBox.textContent =
+    'در حال آماده‌سازی موتور ترجمه... لطفاً صبر کنید.';
+
+  try {
+    translator = await pipeline(
+      'translation',
+      MODEL,
+      {
+        progress_callback: (event) => {
+          if (event.status === 'progress_total') {
+            statusBox.textContent =
+              'دریافت مدل: ' +
+              Math.round(event.progress) + '%';
+          } else if (event.status === 'progress') {
+            statusBox.textContent =
+              'در حال دریافت فایل‌های مدل...';
+          }
+        }
+      }
+    );
+
+    statusBox.textContent =
+      'موتور ترجمه با موفقیت بارگذاری شد.';
+
+    translateBtn.disabled = false;
+    loadBtn.textContent = 'موتور ترجمه آماده است';
+
+  } catch (error) {
+    console.error(error);
+    statusBox.textContent =
+      'خطا در بارگذاری مدل: ' + error.message;
+    loadBtn.disabled = false;
+  }
+});
+
+translateBtn.addEventListener('click', async () => {
+  const text = inputText.value.trim();
+
+  if (!text) {
+    statusBox.textContent = 'لطفاً ابتدا متن ورودی را بنویسید.';
+    return;
+  }
+
+  const source = document.getElementById('sourceLang').value;
+  const target = document.getElementById('targetLang').value;
+
+  if (source === target) {
+    statusBox.textContent =
+      'زبان مبدأ و مقصد نباید یکسان باشند.';
+    return;
+  }
+
+  translateBtn.disabled = true;
+  output.textContent = '';
+  statusBox.textContent = 'در حال ترجمه...';
+
+  try {
+    const result = await translator(text, {
+      src_lang: source,
+      tgt_lang: target
+    });
+
+    output.textContent = result[0].translation_text;
+    statusBox.textContent = 'ترجمه انجام شد.';
+
+  } catch (error) {
+    console.error(error);
+    statusBox.textContent =
+      'خطا در ترجمه: ' + error.message;
+  } finally {
+    translateBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
